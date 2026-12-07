@@ -268,8 +268,8 @@ int CAPEHeader::AnalyzeCurrent(APE_FILE_INFO * pInfo)
     pInfo->nSeekTableElements     = static_cast<int>(pInfo->spAPEDescriptor->nSeekTableBytes / 4);
     pInfo->nMD5Invalid            = false;
 
-    // check for nonsense in nSeekTableElements field
-    if (static_cast<int64>(pInfo->nSeekTableElements) > (pInfo->nAPETotalBytes / 4))
+    // check for nonsense in nSeekTableElements field (negative when the frame count doesn't fit an int)
+    if (pInfo->nSeekTableElements < 0 || static_cast<int64>(pInfo->nSeekTableElements) > (pInfo->nAPETotalBytes / 4))
     {
         ASSERT(0);
         return ERROR_INVALID_INPUT_FILE;
@@ -404,8 +404,8 @@ int CAPEHeader::AnalyzeOld(APE_FILE_INFO * pInfo)
     if (APEHeader.nFinalFrameBlocks > pInfo->nBlocksPerFrame)
         return ERROR_INVALID_INPUT_FILE;
 
-    // check for nonsense in nSeekTableElements field
-    if (static_cast<int64>(pInfo->nSeekTableElements) > (pInfo->nAPETotalBytes / 4))
+    // check for nonsense in nSeekTableElements field (negative when the frame count doesn't fit an int)
+    if (pInfo->nSeekTableElements < 0 || static_cast<int64>(pInfo->nSeekTableElements) > (pInfo->nAPETotalBytes / 4))
     {
         ASSERT(0);
         return ERROR_INVALID_INPUT_FILE;
