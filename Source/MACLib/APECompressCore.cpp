@@ -33,6 +33,7 @@ CAPECompressCore::CAPECompressCore(const WAVEFORMATEX * pwfeInput, int nMaxFrame
     }
     memcpy(&m_wfeInput, pwfeInput, sizeof(WAVEFORMATEX));
     m_nInputBytes = 0;
+    m_nPendingResult = ERROR_SUCCESS;
     m_bExit = false;
 }
 
@@ -74,6 +75,26 @@ int CAPECompressCore::EncodeFrame(const void * pInputData, int nInputBytes)
 
     // return success
     return ERROR_SUCCESS;
+}
+
+void CAPECompressCore::SetPendingFrame(const void * pInputData, int nInputBytes)
+{
+    memcpy(m_spInputData, pInputData, static_cast<size_t>(nInputBytes));
+
+    m_nInputBytes = nInputBytes;
+
+    // what's left if the caller's function gives up before this frame
+    m_nPendingResult = ERROR_USER_STOPPED_PROCESSING;
+}
+
+void CAPECompressCore::EncodePendingFrame()
+{
+    m_nPendingResult = Encode(m_spInputData, m_nInputBytes);
+}
+
+int CAPECompressCore::GetPendingResult() const
+{
+    return m_nPendingResult;
 }
 
 int CAPECompressCore::Encode(const void * pInputData, int nInputBytes)

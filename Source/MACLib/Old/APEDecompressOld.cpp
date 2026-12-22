@@ -54,6 +54,11 @@ int CAPEDecompressOld::SetNumberOfThreads(int)
     return 1;
 }
 
+void CAPEDecompressOld::SetParallelFor(APE_PARALLEL_FOR, void *)
+{
+    // these files are decoded one frame at a time on the calling thread
+}
+
 int CAPEDecompressOld::InitializeDecompressor()
 {
     // check if we have anything to do

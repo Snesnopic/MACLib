@@ -99,6 +99,10 @@ Progress callbacks
 **************************************************************************************************/
 typedef void (__stdcall * APE_PROGRESS_CALLBACK) (int);
 
+// runs pBody(pData, i) for each i below nCount, in any order and on any threads, and returns when all are done
+typedef void (* APE_PARALLEL_BODY) (void * pData, int nIndex);
+typedef void (* APE_PARALLEL_FOR) (void * pContext, int nCount, APE_PARALLEL_BODY Body, void * pData);
+
 class IAPEProgressCallback
 {
 public:
@@ -367,6 +371,12 @@ public:
     // SetNumberOfThreads(...) - sets the number of threads to use for decompressing
     //////////////////////////////////////////////////////////////////////////////////////////////
     virtual int SetNumberOfThreads(int nThreads) = 0;
+
+    //////////////////////////////////////////////////////////////////////////////////////////////
+    // SetParallelFor(...) - decodes frames through the caller's function instead of threads of our own,
+    //    SetNumberOfThreads(...) frames at a time (call it before decoding anything)
+    //////////////////////////////////////////////////////////////////////////////////////////////
+    virtual void SetParallelFor(APE_PARALLEL_FOR ParallelFor, void * pContext) = 0;
 };
 
 /**************************************************************************************************
@@ -510,6 +520,12 @@ public:
     // SetNumberOfThreads(...) - sets the number of threads to use for compressing
     //////////////////////////////////////////////////////////////////////////////////////////////
     virtual int SetNumberOfThreads(int nThreads) = 0;
+
+    //////////////////////////////////////////////////////////////////////////////////////////////
+    // SetParallelFor(...) - encodes frames through the caller's function instead of threads of our own,
+    //    SetNumberOfThreads(...) frames at a time (call it before Start(...) / StartEx(...))
+    //////////////////////////////////////////////////////////////////////////////////////////////
+    virtual void SetParallelFor(APE_PARALLEL_FOR ParallelFor, void * pContext) = 0;
 };
 
 } // namespace APE

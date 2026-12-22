@@ -25,6 +25,11 @@ public:
     int EncodeFrame(const void * pInputData, int nInputBytes);
     void WaitUntilReady();
 
+    // without a thread: a frame to encode, its encoding on whatever thread calls, and how it went
+    void SetPendingFrame(const void * pInputData, int nInputBytes);
+    void EncodePendingFrame();
+    int GetPendingResult() const;
+
     void Exit();
 
     unsigned char * GetFrameBuffer();
@@ -44,6 +49,7 @@ private:
     CSmartPtr<int> m_spData;
     CSmartPtr<unsigned char> m_spInputData;
     int m_nInputBytes;
+    int m_nPendingResult;
     CSmartPtr<CPrepare> m_spPrepare;
     int m_nMaxFrameBlocks;
     WAVEFORMATEX m_wfeInput;

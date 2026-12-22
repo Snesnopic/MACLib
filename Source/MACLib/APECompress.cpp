@@ -35,6 +35,11 @@ int CAPECompress::SetNumberOfThreads(int nThreads)
     return m_nThreads;
 }
 
+void CAPECompress::SetParallelFor(APE_PARALLEL_FOR ParallelFor, void * pContext)
+{
+    m_spAPECompressCreate->SetParallelFor(ParallelFor, pContext);
+}
+
 int CAPECompress::Start(const str_utfn * pOutputFilename, const WAVEFORMATEX * pwfeInput, bool bFloat, int64 nMaxAudioBytes, int nCompressionLevel, const void * pHeaderData, int64 nHeaderBytes, int nFlags)
 {
     m_spioOutput.Delete();

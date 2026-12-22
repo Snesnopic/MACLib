@@ -22,6 +22,8 @@ public:
 
     int Start(IAPEIO * pioOutput, int nThreads, const WAVEFORMATEX * pwfeInput, int64 nMaxAudioBytes, int nCompressionLevel = APE_COMPRESSION_LEVEL_NORMAL, const void * pHeaderData = APE_NULL, int64 nHeaderBytes = CREATE_WAV_HEADER_ON_DECOMPRESSION, int32 nFlags = 0);
 
+    void SetParallelFor(APE_PARALLEL_FOR ParallelFor, void * pContext);
+
     intn GetFullFrameBytes() const;
     int EncodeFrame(const void * pInputData, int nInputBytes);
 
@@ -50,6 +52,12 @@ private:
     int m_nLastFrameBlocks;
     WAVEFORMATEX m_wfeInput;
     bool m_bTooMuchData;
+
+    APE_PARALLEL_FOR m_ParallelFor;
+    void * m_pParallelContext;
+
+    static void EncodePendingFrame(void * pData, int nIndex);
+    int EncodePendingFrames();
 
     int WriteFrame(unsigned char * pOutputData, uint32 nBytes);
     void FixupFrame(unsigned char * pBuffer, uint32 nBytes, uint32 nFinalWord, uint32 nFinalBytes);

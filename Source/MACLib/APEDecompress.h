@@ -18,6 +18,7 @@ public:
 
     // configuration
     int SetNumberOfThreads(int nThreads) APE_OVERRIDE;
+    void SetParallelFor(APE_PARALLEL_FOR ParallelFor, void * pContext) APE_OVERRIDE;
 
     // decoding
     int GetData(unsigned char * pBuffer, int64 nBlocks, int64 * pBlocksRetrieved, APE_GET_DATA_PROCESSING * pProcessing = APE_NULL) APE_OVERRIDE;
@@ -35,6 +36,8 @@ protected:
     int m_nThreads;
     CSmartPtr<CAPEDecompressCore> m_spAPEDecompressCore[32];
     int m_nNextWorker;
+    APE_PARALLEL_FOR m_ParallelFor;
+    void * m_pParallelContext;
     CSmartPtr<IAPEIO> m_spIO;
 
     // start / finish information
@@ -46,6 +49,8 @@ protected:
 
     // decoding tools
     int InitializeDecompressor();
+    static void DecodePendingFrame(void * pData, int nIndex);
+    void DecodePendingFrames();
     int ScheduleFrameDecode(CAPEDecompressCore * pWorker, int64 nFrameIndex);
 
     // more decoding components

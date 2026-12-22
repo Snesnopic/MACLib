@@ -29,6 +29,11 @@ public:
     void CancelFrame();
     void Exit();
 
+    // without a thread, frames wait until DecodePendingFrame() decodes them on whatever thread calls it
+    void SetThreaded(bool bThreaded);
+    bool IsFramePending() const;
+    void DecodePendingFrame();
+
     unsigned char * GetInputBuffer(uint32 nInputBytes);
     void DecodeFrame(int nSkipBytes, int64 nFrameBlocks);
     void GetFrameData(unsigned char * pBuffer);
@@ -46,6 +51,8 @@ protected:
     int64 m_nFrameBlocks;
     int m_nErrorState;
     bool m_bCancelFrame;
+    bool m_bThreaded;
+    bool m_bFramePending;
     CSmartPtr<IAPEIO> m_spIO;
 
     CAPEDecompress * m_pDecompress;
@@ -62,6 +69,7 @@ protected:
     WAVEFORMATEX m_wfeInput;
 
     int DecodeFrame();
+    int TryDecodeFrame();
     void DecodeBlocksToFrameBuffer(int64 nBlocks);
     void StartFrame();
     void EndFrame();

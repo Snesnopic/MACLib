@@ -38,6 +38,8 @@ CAPEDecompressCore::CAPEDecompressCore(int * pErrorCode, CAPEDecompress * pDecom
     m_nStoredCRC = 0;
     m_nErrorState = ERROR_SUCCESS;
     m_bCancelFrame = false;
+    m_bThreaded = true;
+    m_bFramePending = false;
     m_bExit = false;
     APE_CLEAR(m_aryBitArrayStates);
 
@@ -78,11 +80,24 @@ void CAPEDecompressCore::Run()
 
         if (m_bExit) break;
 
-        int nResult = DecodeFrame();
+        int nResult = TryDecodeFrame();
         if (nResult != ERROR_SUCCESS)
             SetErrorState(nResult);
         else
             m_semReady.Post();
+    }
+}
+
+int CAPEDecompressCore::TryDecodeFrame()
+{
+    // the predictors throw on a compression level that doesn't exist, and nobody catches it on a thread of its own
+    try
+    {
+        return DecodeFrame();
+    }
+    catch (...)
+    {
+        return ERROR_DECOMPRESSING_FRAME;
     }
 }
 
@@ -94,12 +109,37 @@ void CAPEDecompressCore::DecodeFrame(int nSkipBytes, int64 nFrameBlocks)
     m_nErrorState = ERROR_SUCCESS;
     m_bCancelFrame = false;
 
-    m_semProcess.Post();
+    if (m_bThreaded)
+        m_semProcess.Post();
+    else
+        m_bFramePending = true;
+}
+
+void CAPEDecompressCore::SetThreaded(bool bThreaded)
+{
+    m_bThreaded = bThreaded;
+}
+
+bool CAPEDecompressCore::IsFramePending() const
+{
+    return m_bFramePending;
+}
+
+void CAPEDecompressCore::DecodePendingFrame()
+{
+    if (!m_bFramePending)
+        return;
+
+    const int nResult = TryDecodeFrame();
+    if (nResult != ERROR_SUCCESS)
+        SetErrorState(nResult);
+    m_bFramePending = false;
 }
 
 void CAPEDecompressCore::CancelFrame()
 {
     m_bCancelFrame = true;
+    m_bFramePending = false;
 }
 
 unsigned char * CAPEDecompressCore::GetInputBuffer(uint32 nInputBytes)
@@ -131,9 +171,11 @@ uint32 CAPEDecompressCore::GetFrameBytes() const
 int CAPEDecompressCore::SetErrorState(int nError)
 {
     m_nErrorState = nError;
+    m_bFramePending = false;
     m_cbFrameBuffer.Empty();
 
-    m_semReady.Post();
+    if (m_bThreaded)
+        m_semReady.Post();
 
     return m_nErrorState;
 }

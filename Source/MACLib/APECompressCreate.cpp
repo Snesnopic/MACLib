@@ -17,6 +17,9 @@ CAPECompressCreate::CAPECompressCreate()
     m_nThreads = 1;
     m_nNextWorker = 0;
 
+    m_ParallelFor = APE_NULL;
+    m_pParallelContext = APE_NULL;
+
     m_nFinalWord = 0;
     m_nFinalBytes = 0;
 
@@ -85,11 +88,13 @@ int CAPECompressCreate::Start(IAPEIO * pioOutput, int nThreads, const WAVEFORMAT
 
     // create and start threads
     m_nThreads = nThreads;
+    m_nNextWorker = 0;
 
     for (int i = 0; i < m_nThreads; i++)
     {
         m_spAPECompressCore[i].Assign(new CAPECompressCore(pwfeInput, m_nBlocksPerFrame, nCompressionLevel));
-        m_spAPECompressCore[i]->Start();
+        if (m_ParallelFor == APE_NULL)
+            m_spAPECompressCore[i]->Start();
     }
 
     m_nFinalWord = 0;
@@ -111,6 +116,35 @@ int CAPECompressCreate::Start(IAPEIO * pioOutput, int nThreads, const WAVEFORMAT
     return InitializeFile(m_spIO, &m_wfeInput, static_cast<intn>(nMaxFrames), m_nCompressionLevel, pHeaderData, nHeaderBytes, nFlags);
 }
 
+void CAPECompressCreate::SetParallelFor(APE_PARALLEL_FOR ParallelFor, void * pContext)
+{
+    m_ParallelFor = ParallelFor;
+    m_pParallelContext = pContext;
+}
+
+void CAPECompressCreate::EncodePendingFrame(void * pData, int nIndex)
+{
+    static_cast<CAPECompressCreate *>(pData)->m_spAPECompressCore[nIndex]->EncodePendingFrame();
+}
+
+int CAPECompressCreate::EncodePendingFrames()
+{
+    const int nFrames = m_nNextWorker;
+    m_nNextWorker = 0;
+
+    if (nFrames > 0)
+        m_ParallelFor(m_pParallelContext, nFrames, EncodePendingFrame, this);
+
+    for (int i = 0; i < nFrames; i++)
+    {
+        CAPECompressCore * pWorker = m_spAPECompressCore[i];
+        RETURN_ON_ERROR(pWorker->GetPendingResult())
+        RETURN_ON_ERROR(WriteFrame(pWorker->GetFrameBuffer(), pWorker->GetFrameBytes()))
+    }
+
+    return ERROR_SUCCESS;
+}
+
 intn CAPECompressCreate::GetFullFrameBytes() const
 {
     return static_cast<intn>(m_nBlocksPerFrame) * static_cast<intn>(m_wfeInput.nBlockAlign);
@@ -123,6 +157,14 @@ int CAPECompressCreate::EncodeFrame(const void * pInputData, int nInputBytes)
     if ((nInputBlocks < m_nBlocksPerFrame) && (m_nLastFrameBlocks < m_nBlocksPerFrame))
     {
         return ERROR_UNDEFINED; // can only pass a smaller frame for the very last time
+    }
+
+    // fill up the workers, then encode all their frames at once
+    if (m_ParallelFor != APE_NULL)
+    {
+        m_spAPECompressCore[m_nNextWorker++]->SetPendingFrame(pInputData, nInputBytes);
+        m_nLastFrameBlocks = nInputBlocks;
+        return (m_nNextWorker == m_nThreads) ? EncodePendingFrames() : ERROR_SUCCESS;
     }
 
     CAPECompressCore * pWorker = m_spAPECompressCore[m_nNextWorker];
@@ -184,8 +226,12 @@ void CAPECompressCreate::FixupFrame(unsigned char * pBuffer, uint32 nBytes, uint
 
 int CAPECompressCreate::Finish(const void * pTerminatingData, int64 nTerminatingBytes, int64 nWAVTerminatingBytes)
 {
+    // encode and write what's left
+    if (m_ParallelFor != APE_NULL)
+        RETURN_ON_ERROR(EncodePendingFrames())
+
     // wait for worker threads to finish and write remaining frames
-    for (int i = 0; i < m_nThreads; i++)
+    for (int i = 0; (m_ParallelFor == APE_NULL) && (i < m_nThreads); i++)
     {
         CAPECompressCore * pWorker = m_spAPECompressCore[m_nNextWorker];
 

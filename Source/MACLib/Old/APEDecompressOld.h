@@ -13,6 +13,7 @@ public:
     ~CAPEDecompressOld();
 
     int SetNumberOfThreads(int nThreads) APE_OVERRIDE;
+    void SetParallelFor(APE_PARALLEL_FOR ParallelFor, void * pContext) APE_OVERRIDE;
 
     int GetData(unsigned char * pBuffer, int64 nBlocks, int64 * pBlocksRetrieved, APE_GET_DATA_PROCESSING * pProcessing = APE_NULL) APE_OVERRIDE;
     int Seek(int64 nBlockOffset) APE_OVERRIDE;

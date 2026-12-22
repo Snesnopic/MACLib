@@ -15,6 +15,8 @@ CAPEDecompress::CAPEDecompress(int * pErrorCode, CAPEInfo * pAPEInfo, int64 nSta
     // initialize
     m_nThreads = 1;
     m_nNextWorker = 0;
+    m_ParallelFor = APE_NULL;
+    m_pParallelContext = APE_NULL;
 
     // open / analyze the file
     m_spAPEInfo.Assign(pAPEInfo);
@@ -64,6 +66,29 @@ int CAPEDecompress::SetNumberOfThreads(int nThreads)
     return m_nThreads;
 }
 
+void CAPEDecompress::SetParallelFor(APE_PARALLEL_FOR ParallelFor, void * pContext)
+{
+    m_ParallelFor = ParallelFor;
+    m_pParallelContext = pContext;
+}
+
+void CAPEDecompress::DecodePendingFrame(void * pData, int nIndex)
+{
+    static_cast<CAPEDecompress *>(pData)->m_spAPEDecompressCore[nIndex]->DecodePendingFrame();
+}
+
+void CAPEDecompress::DecodePendingFrames()
+{
+    m_ParallelFor(m_pParallelContext, m_nThreads, DecodePendingFrame, this);
+
+    // frames the caller's function gave up on
+    for (int i = 0; i < m_nThreads; i++)
+    {
+        if (m_spAPEDecompressCore[i]->IsFramePending())
+            m_spAPEDecompressCore[i]->SetErrorState(ERROR_USER_STOPPED_PROCESSING);
+    }
+}
+
 int CAPEDecompress::InitializeDecompressor()
 {
     // check if we have anything to do
@@ -83,7 +108,10 @@ int CAPEDecompress::InitializeDecompressor()
         if (nErrorCode != ERROR_SUCCESS)
             return nErrorCode;
 
-        m_spAPEDecompressCore[i]->Start();
+        if (m_ParallelFor != APE_NULL)
+            m_spAPEDecompressCore[i]->SetThreaded(false);
+        else
+            m_spAPEDecompressCore[i]->Start();
     }
 
     // seek to the beginning
@@ -118,7 +146,10 @@ int CAPEDecompress::GetData(unsigned char * pBuffer, int64 nBlocks, int64 * pBlo
             CAPEDecompressCore * pWorker = m_spAPEDecompressCore[m_nNextWorker];
 
             // get data from decoder
-            pWorker->WaitUntilReady();
+            if (m_ParallelFor == APE_NULL)
+                pWorker->WaitUntilReady();
+            else if (pWorker->IsFramePending())
+                DecodePendingFrames();
 
             nResult = pWorker->GetErrorState();
             if (nResult != ERROR_SUCCESS)
@@ -179,7 +210,8 @@ int CAPEDecompress::GetData(unsigned char * pBuffer, int64 nBlocks, int64 * pBlo
     const int64 nBlocksDecoded = nBlocksRetrieved;
     if ((pProcessing == APE_NULL) || (pProcessing->bApplyFloatProcessing == true))
     {
-        if (GetInfo(IAPEDecompress::APE_INFO_FORMAT_FLAGS) & APE_FORMAT_FLAG_FLOATING_POINT)
+        // a damaged header can claim floating point with samples of another size
+        if ((GetInfo(IAPEDecompress::APE_INFO_FORMAT_FLAGS) & APE_FORMAT_FLAG_FLOATING_POINT) && (GetInfo(IAPEDecompress::APE_INFO_BITS_PER_SAMPLE) == 32))
             CFloatTransform::Process(reinterpret_cast<uint32 *>(pBuffer), nBlocksDecoded * GetInfo(IAPEDecompress::APE_INFO_CHANNELS));
     }
 
@@ -266,8 +298,13 @@ Read frame data and pass it to worker thread
 **************************************************************************************************/
 int CAPEDecompress::ScheduleFrameDecode(CAPEDecompressCore * pWorker, int64 nFrameIndex)
 {
+    // a damaged seek table can place a frame's end before its start or past the end of the file
+    const int64 nFrameSize = GetInfo(APE_INFO_FRAME_BYTES, nFrameIndex);
+    if ((nFrameSize < 0) || (nFrameSize > m_spIO->GetSize()))
+        return pWorker->SetErrorState(ERROR_INVALID_INPUT_FILE);
+
     const uint32 nSeekRemainder = static_cast<uint32>((GetInfo(APE_INFO_SEEK_BYTE, nFrameIndex) - GetInfo(APE_INFO_SEEK_BYTE, 0)) % 4);
-    const uint32 nFrameBytes = static_cast<uint32>(GetInfo(APE_INFO_FRAME_BYTES, nFrameIndex)) + nSeekRemainder + 4;
+    const uint32 nFrameBytes = static_cast<uint32>(nFrameSize) + nSeekRemainder + 4;
 
     unsigned char * pFrameBuffer = pWorker->GetInputBuffer(nFrameBytes);
 
